@@ -18,7 +18,7 @@ public final class Text {
             return "";
         }
         Matcher matcher = HEX.matcher(message);
-        StringBuilder sb = new StringBuilder(message.length() + 32);
+        StringBuffer sb = new StringBuffer(message.length() + 32); // Java 8: appendReplacement StringBuffer ister
         while (matcher.find()) {
             String hex = matcher.group(1);
             StringBuilder replacement = new StringBuilder(14).append(SECTION).append('x');

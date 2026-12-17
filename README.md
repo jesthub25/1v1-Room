@@ -2,12 +2,13 @@
 
 Spigot/Paper icin detayli 1v1 arena plugini. Oyuncular arena alanina yuruyerek girer; iki oyuncu iceri girince kapilar kapanir ve mac baslar.
 
-- **Taban surum:** Minecraft **1.20.1** (Java 17+)
-- **Calistigi surumler:** 1.20.1 ve ustu tum Spigot/Paper surumleri (1.20.x, 1.21.x ve sonrasi)
+- **Taban surum:** Minecraft **1.16** (Java 8+)
+- **Calistigi surumler:** 1.16 - 1.21.x arasi tum Spigot/Paper surumleri (ve ustu: 26.x)
 - **WorldEdit:** Opsiyonel. WorldEdit veya FastAsyncWorldEdit varsa `//wand` secimi kullanilir; yoksa `/1v1 pos1` ve `/1v1 pos2` ile alan secilir.
 
 Her surum GitHub Actions uzerinde gercek Paper sunucularinda test edilir:
-- **Botlarla tam mac testi (45 senaryo, WorldEdit dahil):** 1.20.1, 1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.x
+- **Botlarla tam mac testi (47 senaryo):** 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1, 1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.x
+- **WorldEdit secimi:** WorldEdit 7.2.10 - 7.4.3 ile test edildi (1.17.1+; 1.16 icin test ortaminda WorldEdit indirilemedi, ayni 7.2 API'si kullanilir)
 - **Acilis + konsol testi:** Paper'in en guncel surumu (test botu henuz desteklemedigi icin)
 
 ## Kurulum
@@ -74,6 +75,13 @@ Cikti: `target/1v1Arena-<surum>.jar`
 **Otomatik release:** `pom.xml` icindeki `<version>` degerini artirip (`.github/RELEASE_NOTES.md` notlarini guncelleyip) `main`'e push edince, derleme ve tum sunucu testleri gecerse GitHub Actions `v<surum>` release'ini jar ile birlikte otomatik olusturur.
 
 ## Degisiklik gecmisi
+
+### 1.2.0
+- Taban surum **1.16**'ya indirildi: tek jar 1.16 - 1.21.x (ve 26.x) arasi tum Spigot/Paper surumlerinde calisir. Bytecode Java 8.
+- Sesler 1.16'daki enum ve 1.21.3+'daki registry sistemiyle ayri ayri calisir.
+- 1.18 oncesi surumlerde config'e yeni ayar eklenirken yorumlarin silinmesi engellendi (eksik ayarlar varsayilandan okunur).
+- Mac sirasinda kapi bloklari kirilamaz; patlama, piston ve yanma kapiyi bozamaz.
+- Mac sirasinda tekne/at/vagon gibi bineklere binilemez (binekle arenadan kacis engellendi).
 
 ### 1.1.0
 **Surum / uyumluluk**

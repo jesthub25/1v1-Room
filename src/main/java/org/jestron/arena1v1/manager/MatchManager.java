@@ -443,6 +443,21 @@ public final class MatchManager {
         }
     }
 
+    /** Blok, mac sirasinda kapali olan bir kapinin parcasi mi. */
+    public boolean isActiveDoorBlock(Block block) {
+        if (block == null || matches.isEmpty()) {
+            return false;
+        }
+        Location loc = block.getLocation();
+        for (Match match : matches.values()) {
+            Cuboid door = match.getPlacedDoor();
+            if (match.isBusy() && door != null && door.contains(loc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Arena findBusyArenaAt(Location location) {
         for (Arena arena : plugin.getArenaManager().getArenas()) {
             if (isBusy(arena) && arena.getArea().contains(location)) {

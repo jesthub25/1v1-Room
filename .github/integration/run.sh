@@ -15,10 +15,22 @@ echo "Test edilen Paper surumu: $VERSION"
 echo "PAPER_VERSION=$VERSION" >> "${GITHUB_ENV:-/dev/null}"
 
 MAJOR="${VERSION%%.*}"
-if [ "$MAJOR" -ge 26 ] && [ -n "${JAVA_HOME_25_X64:-}" ]; then
-  JAVA="$JAVA_HOME_25_X64/bin/java"
+MINOR="$(echo "$VERSION" | cut -d. -f2)"
+PATCH="$(echo "$VERSION" | cut -d. -f3)"; PATCH="${PATCH:-0}"
+pick_java() { local v="JAVA_HOME_$1_X64"; echo "${!v:-$JAVA_HOME}/bin/java"; }
+if [ "$MAJOR" -ge 26 ]; then
+  JAVA="$(pick_java 25)"
+elif [ "$MINOR" -le 16 ]; then
+  JAVA="$(pick_java 11)"
+elif [ "$MINOR" -lt 20 ] || { [ "$MINOR" -eq 20 ] && [ "$PATCH" -lt 5 ]; }; then
+  JAVA="$(pick_java 17)"
 else
-  JAVA="${JAVA_HOME_21_X64:-$JAVA_HOME}/bin/java"
+  JAVA="$(pick_java 21)"
+fi
+if [ "$MAJOR" -eq 1 ] && [ "$MINOR" -lt 19 ]; then
+  LEVEL_TYPE="flat"
+else
+  LEVEL_TYPE="minecraft\\:flat"
 fi
 "$JAVA" -version
 
@@ -39,7 +51,7 @@ enable-rcon=true
 rcon.password=test
 rcon.port=25575
 server-port=25565
-level-type=minecraft\:flat
+level-type=$LEVEL_TYPE
 generate-structures=false
 spawn-protection=0
 difficulty=peaceful

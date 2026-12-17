@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Derleme (spigot-api 1.20.1)
+    name: Derleme (spigot-api 1.16.5, Java 8)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,10 +28,11 @@ jobs:
       - name: Maven package
         run: mvn -B -ntp package
 
-      - name: Bytecode surumu kontrolu (Java 17 = 61)
+      - name: Bytecode surumu kontrolu (Java 8 = 52)
         run: |
           cd target && mkdir -p chk && cd chk && unzip -q ../1v1Arena-*.jar
-          javap -v org/jestron/arena1v1/Arena1v1Plugin.class | grep "major version: 61"
+          for c in $(find . -name '*.class'); do javap -v "$c" | grep -q "major version: 52" || { echo "Java 8 degil: $c"; exit 1; }; done
+          echo "Tum siniflar Java 8 (52)"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -47,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        paper: ['1.20.1', '1.20.6', '1.21.1', '1.21.4', '1.21.8', '1.21.11', '26.1.x', 'latest']
+        paper: ['1.16.1', '1.16.5', '1.17.1', '1.18.2', '1.19.4', '1.20.1', '1.20.6', '1.21.1', '1.21.4', '1.21.8', '1.21.11', '26.1.x', 'latest']
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +56,8 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            11
+            17
             25
             21
 

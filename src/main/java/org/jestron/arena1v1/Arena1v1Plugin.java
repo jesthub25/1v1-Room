@@ -7,6 +7,7 @@ import org.jestron.arena1v1.command.ArenaCommand;
 import org.jestron.arena1v1.config.Settings;
 import org.jestron.arena1v1.listener.ArenaListener;
 import org.jestron.arena1v1.listener.CommandBlockListener;
+import org.jestron.arena1v1.listener.ProtectionListener;
 import org.jestron.arena1v1.manager.ArenaManager;
 import org.jestron.arena1v1.manager.MatchManager;
 import org.jestron.arena1v1.manager.SelectionManager;
@@ -42,6 +43,7 @@ public final class Arena1v1Plugin extends JavaPlugin {
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new ArenaListener(this), this);
         pm.registerEvents(new CommandBlockListener(this), this);
+        pm.registerEvents(new ProtectionListener(this), this);
 
         // Dunyalar (Multiverse vb.) tamamen yuklendikten sonra, onceki bir cokme/kapanmadan
         // kalmis olabilecek kapi bloklarini temizle. Kapilar sadece mac sirasinda kapalidir.

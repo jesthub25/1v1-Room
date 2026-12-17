@@ -47,6 +47,7 @@ mesajlar:
   rakip-bekleniyor: "&eRakip bekleniyor... &7(&c{sayi}/2&7)"
   arena-mesgul: "&cBu arenada su an mac var, giremezsin!"
   kacis-yok: "&cMac sirasinda arenadan cikamazsin!"
+  kapi-korumali: "&cMac sirasinda kapi kirilamaz!"
   komut-yasak: "&c&l1v1 sirasinda komut kullanamazsin!"
   kaybettin: "&c&lKAYBETTIN!"
   kazandin: "&a&lKAZANDIN! &e{saniye} saniye icinde itemleri topla!"

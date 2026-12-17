@@ -1,7 +1,7 @@
 name: 1v1Arena
 version: '${project.version}'
 main: org.jestron.arena1v1.Arena1v1Plugin
-api-version: '1.20'
+api-version: '1.16'
 author: Jestron
 description: Detayli 1v1 Arena Sistemi
 softdepend: [WorldEdit, FastAsyncWorldEdit]

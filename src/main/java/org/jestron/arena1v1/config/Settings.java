@@ -9,6 +9,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.jestron.arena1v1.Arena1v1Plugin;
 import org.jestron.arena1v1.util.Text;
@@ -39,8 +40,7 @@ public final class Settings {
         plugin.saveDefaultConfig();
         plugin.reloadConfig();
         FileConfiguration config = plugin.getConfig();
-        config.options().copyDefaults(true);
-        plugin.saveConfig();
+        addMissingDefaults(config);
 
         matchDuration = clamp(config.getInt("arena.mac-suresi", 600), 10, 86400);
         winnerWait = clamp(config.getInt("arena.bitis-bekleme-suresi", 30), 0, 3600);
@@ -64,6 +64,38 @@ public final class Settings {
             }
         }
         allowedCommands = Collections.unmodifiableSet(allowed);
+    }
+
+    /**
+     * Eksik yeni ayarlari dosyaya ekler. 1.18.1 oncesinde Bukkit kaydederken yorumlari sildigi icin
+     * orada dosyaya dokunulmaz; eksik degerler zaten jar icindeki varsayilanlardan okunur.
+     */
+    private void addMissingDefaults(FileConfiguration config) {
+        Configuration defaults = config.getDefaults();
+        if (defaults == null) {
+            return;
+        }
+        boolean missing = false;
+        for (String key : defaults.getKeys(true)) {
+            if (!config.isSet(key)) {
+                missing = true;
+                break;
+            }
+        }
+        if (!missing || !keepsComments(config)) {
+            return;
+        }
+        config.options().copyDefaults(true);
+        plugin.saveConfig();
+    }
+
+    private static boolean keepsComments(FileConfiguration config) {
+        try {
+            config.options().getClass().getMethod("parseComments");
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     private static int clamp(int value, int min, int max) {

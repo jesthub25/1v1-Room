@@ -6,17 +6,17 @@
 
     <groupId>org.jestron</groupId>
     <artifactId>arena1v1</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <packaging>jar</packaging>
 
     <name>1v1Arena</name>
-    <description>Detayli 1v1 Arena Sistemi (Spigot/Paper 1.20.1+)</description>
+    <description>Detayli 1v1 Arena Sistemi (Spigot/Paper 1.16 - 1.21.x)</description>
 
     <properties>
-        <java.version>17</java.version>
-        <maven.compiler.release>17</maven.compiler.release>
+        <java.version>8</java.version>
+        <maven.compiler.release>8</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spigot.version>1.20.1-R0.1-SNAPSHOT</spigot.version>
+        <spigot.version>1.16.5-R0.1-SNAPSHOT</spigot.version>
     </properties>
 
     <repositories>
@@ -31,7 +31,7 @@
     </repositories>
 
     <dependencies>
-        <!-- Taban surum 1.20.1: sadece 1.20.1'de bulunan API kullanilir, ustu surumlerde de calisir -->
+        <!-- Taban surum 1.16.5: sadece 1.16'da bulunan API kullanilir, 1.16 - 1.21.x ve ustunde calisir -->
         <dependency>
             <groupId>org.spigotmc</groupId>
             <artifactId>spigot-api</artifactId>
@@ -68,7 +68,7 @@
                     <release>${java.version}</release>
                     <encoding>UTF-8</encoding>
                     <compilerArgs>
-                        <arg>-Xlint:all,-processing,-serial,-options</arg>
+                        <arg>-Xlint:all,-processing,-serial,-options,-deprecation</arg>
                     </compilerArgs>
                 </configuration>
             </plugin>

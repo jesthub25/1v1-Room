@@ -4,6 +4,7 @@
 const path = require('path');
 const mineflayer = require(path.join(__dirname, 'node_modules', 'mineflayer'));
 const { Rcon } = require(path.join(__dirname, 'node_modules', 'rcon-client'));
+const { Vec3 } = require(path.join(__dirname, 'node_modules', 'vec3'));
 const mcData = require(path.join(__dirname, 'node_modules', 'minecraft-data'));
 const mcProtocol = require(path.join(__dirname, 'node_modules', 'minecraft-protocol'));
 const supported = mcData.supportedVersions.pc;
@@ -12,7 +13,13 @@ const VERSION = process.argv[2];
 let BOT_VERSION = VERSION;
 const HAS_WE = process.argv[3] === '1';
 
-const SPAWN = { x: 5.5, y: -60, z: -9.5 };
+// 1.18+ dunyalari y=-64'ten baslar (superflat zemin -61); 1.16-1.17'de zemin y=3
+const NEW_WORLD = (() => {
+  const p = (process.argv[2] || '').split('.').map((x) => parseInt(x, 10) || 0);
+  return p[0] > 1 || p[1] >= 18;
+})();
+const Y = NEW_WORLD ? -60 : 4;
+const SPAWN = { x: 5.5, y: Y, z: -9.5 };
 const AREA = { minX: 0, maxX: 10, minZ: 0, maxZ: 10 };
 
 const failures = [];
@@ -111,15 +118,15 @@ async function blockIs(x, y, z, id) {
 }
 
 async function itemsInArena() {
-  const r = await rc('execute if entity @e[type=item,x=0,y=-61,z=0,dx=10,dy=10,dz=10]');
+  const r = await rc(`execute if entity @e[type=item,x=0,y=${Y - 1},z=0,dx=10,dy=10,dz=10]`);
   return /passed/i.test(r);
 }
 
 async function enterBoth(A, B) {
   mark(A, B);
-  await rc('tp ArenaA 2 -60 5');
+  await rc(`tp ArenaA 2 ${Y} 5`);
   await sleep(600);
-  await rc('tp ArenaB 8 -60 5');
+  await rc(`tp ArenaB 8 ${Y} 5`);
   await waitMsg(A, '1v1 basladi');
   await waitMsg(B, '1v1 basladi');
 }
@@ -159,10 +166,10 @@ async function main() {
   let A = await makeBot('ArenaA');
   let B = await makeBot('ArenaB');
   await rc('op ArenaA');
-  await rc('tp ArenaA 5 -60 -10');
-  await rc('tp ArenaB 6 -60 -12');
-  await rc('fill -1 -61 -1 11 -55 11 minecraft:glass hollow');
-  await rc('fill 5 -60 -1 5 -59 -1 minecraft:air');
+  await rc(`tp ArenaA 5 ${Y} -10`);
+  await rc(`tp ArenaB 6 ${Y} -12`);
+  await rc(`fill -1 ${Y - 1} -1 11 ${Y + 5} 11 minecraft:glass hollow`);
+  await rc(`fill 5 ${Y} -1 5 ${Y + 1} -1 minecraft:air`);
   await rc('gamemode creative ArenaA');
   await sleep(1000);
   A.creative.startFlying();
@@ -181,11 +188,11 @@ async function main() {
   });
   await check('pos1/pos2 ile arena olusturma', async () => {
     mark(A);
-    await rc('tp ArenaA 0 -60 0');
+    await rc(`tp ArenaA 0 ${Y} 0`);
     await sleep(800);
     A.chat('/1v1 pos1');
     await waitMsg(A, '1. nokta ayarlandi');
-    await rc('tp ArenaA 10 -54 10');
+    await rc(`tp ArenaA 10 ${Y + 6} 10`);
     await sleep(800);
     A.chat('/1v1 pos2');
     await waitMsg(A, '2. nokta ayarlandi');
@@ -204,11 +211,11 @@ async function main() {
   });
   await check('Kapi ayarlama (kucuk harfli blok ismi)', async () => {
     mark(A);
-    await rc('tp ArenaA 5 -60 -1');
+    await rc(`tp ArenaA 5 ${Y} -1`);
     await sleep(800);
     A.chat('/1v1 pos1');
     await waitMsg(A, '1. nokta ayarlandi');
-    await rc('tp ArenaA 5 -59 -1');
+    await rc(`tp ArenaA 5 ${Y + 1} -1`);
     await sleep(800);
     A.chat('/1v1 pos2');
     await waitMsg(A, '2. nokta ayarlandi');
@@ -217,7 +224,7 @@ async function main() {
   });
   await check('Spawn ayarlama', async () => {
     mark(A);
-    await rc('tp ArenaA 5 -60 -10');
+    await rc(`tp ArenaA 5 ${Y} -10`);
     await sleep(800);
     A.chat('/1v1 setspawn');
     return waitMsg(A, 'Spawn noktasi ayarlandi');
@@ -230,17 +237,17 @@ async function main() {
   console.log('-- Tur 1: olumle biten mac');
   await check('Ilk oyuncu lobiye katilir', async () => {
     mark(A);
-    await rc('tp ArenaA 2 -60 5');
+    await rc(`tp ArenaA 2 ${Y} 5`);
     await waitMsg(A, 'arenasina katildin');
     return waitMsg(A, 'Rakip bekleniyor');
   });
   await check('Ikinci oyuncu gelince mac baslar', async () => {
     mark(A, B);
-    await rc('tp ArenaB 8 -60 5');
+    await rc(`tp ArenaB 8 ${Y} 5`);
     await waitMsg(A, '1v1 basladi');
     return waitMsg(B, '1v1 basladi');
   });
-  await check('Kapi kapandi (IRON_BARS)', async () => (await blockIs(5, -60, -1, 'iron_bars')) && (await blockIs(5, -59, -1, 'iron_bars')));
+  await check('Kapi kapandi (IRON_BARS)', async () => (await blockIs(5, Y, -1, 'iron_bars')) && (await blockIs(5, Y + 1, -1, 'iron_bars')));
   await check('Mac sirasinda komut engellenir', async () => {
     mark(B);
     B.chat('/me merhaba');
@@ -252,9 +259,37 @@ async function main() {
     return waitMsg(B, 'Arena Listesi');
   });
   await check('Mac sirasinda arenadan isinlanarak kacilamaz', async () => {
-    await rc('tp ArenaB 5 -60 -10');
+    await rc(`tp ArenaB 5 ${Y} -10`);
     await sleep(1500);
     return inArea(B);
+  });
+  await check('Mac sirasinda kapi kirilamaz', async () => {
+    await rc('give ArenaB minecraft:diamond_pickaxe 1');
+    await rc(`tp ArenaB 5 ${Y} 0`);
+    await sleep(1500);
+    const pick = B.inventory.items().find((i) => i.name === 'diamond_pickaxe');
+    if (pick) await B.equip(pick, 'hand');
+    mark(B);
+    const blk = B.blockAt(new Vec3(5, Y, -1));
+    if (!blk) throw new Error('kapi blogu gorunmuyor');
+    try {
+      await Promise.race([B.dig(blk, true), sleep(6000)]);
+    } catch (_) { /* iptal edilen kazma */ }
+    await sleep(1000);
+    if (!(await blockIs(5, Y, -1, 'iron_bars'))) throw new Error('kapi blogu kirildi');
+    return waitMsg(B, 'kapi kirilamaz', 3000);
+  });
+  await check('Mac sirasinda binek kullanilamaz', async () => {
+    const summoned = await rc(`summon minecraft:oak_boat 6 ${Y} 2`);
+    if (!/summoned/i.test(summoned)) await rc(`summon minecraft:boat 6 ${Y} 2`);
+    await sleep(1000);
+    const boat = Object.values(B.entities).find((e) => e.name && /boat/i.test(e.name) && e.position.distanceTo(B.entity.position) < 6);
+    if (!boat) throw new Error('tekne bulunamadi');
+    B.mount(boat);
+    await sleep(1500);
+    const mounted = !!B.vehicle;
+    await rc('kill @e[type=!player,type=!item]');
+    return !mounted;
   });
   await rc('give ArenaB minecraft:diamond 3');
   await sleep(500);
@@ -263,7 +298,7 @@ async function main() {
   await check('Rakip olunce kazanan bildirilir', () => waitMsg(A, 'KAZANDIN'));
   await check('Olen oyuncu spawn noktasinda dogar', () => waitFor(() => nearSpawn(B), 10000));
   await check('Olen oyuncunun itemleri arenaya duser', () => itemsInArena());
-  await check('Kazanan item toplarken kapi kapali kalir', () => blockIs(5, -60, -1, 'iron_bars'));
+  await check('Kazanan item toplarken kapi kapali kalir', () => blockIs(5, Y, -1, 'iron_bars'));
   await check('Kazanan item toplarken komut engellenir', async () => {
     mark(A);
     A.chat('/me test');
@@ -276,7 +311,7 @@ async function main() {
     return !B.msgs.slice(B.mark).some((m) => m.includes('komut kullanamazsin'));
   });
   await check('Bekleme sonunda kazanan spawn noktasina gider', () => waitFor(() => nearSpawn(A), 15000));
-  await check('Mac bitince kapi acilir', () => blockIs(5, -60, -1, 'air'));
+  await check('Mac bitince kapi acilir', () => blockIs(5, Y, -1, 'air'));
   await rc('kill @e[type=item]');
 
   // ---------------------------------------------------------------- tur 2: sure doldu
@@ -285,7 +320,7 @@ async function main() {
   await check('Ikinci mac baslar', () => enterBoth(A, B));
   await check('Sure dolunca berabere mesaji', () => waitMsg(A, 'Sure doldu', 25000));
   await check('Berabere sonrasi iki oyuncu da spawn noktasinda', () => waitFor(() => nearSpawn(A) && nearSpawn(B), 8000));
-  await check('Berabere sonrasi kapi acik', () => blockIs(5, -60, -1, 'air'));
+  await check('Berabere sonrasi kapi acik', () => blockIs(5, Y, -1, 'air'));
 
   // ---------------------------------------------------------------- tur 3: oyundan cikma
   console.log('-- Tur 3: mac sirasinda oyundan cikma');
@@ -308,10 +343,10 @@ async function main() {
   await sleep(1500);
   await check('Lobiden yuruyerek/isinlanarak ayrilma', async () => {
     mark(A);
-    await rc('tp ArenaA 2 -60 5');
+    await rc(`tp ArenaA 2 ${Y} 5`);
     await waitMsg(A, 'arenasina katildin');
     await sleep(500);
-    await rc('tp ArenaA 5 -60 -10');
+    await rc(`tp ArenaA 5 ${Y} -10`);
     return waitMsg(A, 'Arenadan ayrildin');
   });
   await check('Lobi bosalinca arena BOS gorunur', async () => {
@@ -320,12 +355,12 @@ async function main() {
     return waitMsg(A, '[BOS]');
   });
   const C = await makeBot('ArenaC');
-  await rc('tp ArenaC 4 -60 -12');
+  await rc(`tp ArenaC 4 ${Y} -12`);
   await sleep(1000);
   await check('Dorduncu mac baslar', () => enterBoth(A, B));
   await check('Mac varken ucuncu oyuncu arenaya giremez', async () => {
     mark(C);
-    await rc('tp ArenaC 4 -60 4');
+    await rc(`tp ArenaC 4 ${Y} 4`);
     await sleep(1500);
     await waitMsg(C, 'su an mac var');
     return !inArea(C);
@@ -336,7 +371,7 @@ async function main() {
     await waitMsg(A, 'tarafindan bitirildi');
     return waitFor(() => nearSpawn(A) && nearSpawn(B), 8000);
   });
-  await check('/1v1 bitir sonrasi kapi acik', () => blockIs(5, -60, -1, 'air'));
+  await check('/1v1 bitir sonrasi kapi acik', () => blockIs(5, Y, -1, 'air'));
   C.quit();
 
   // ---------------------------------------------------------------- tur 5: WorldEdit
@@ -345,7 +380,7 @@ async function main() {
     await rc('gamemode creative ArenaA');
     await sleep(1000);
     A.creative.startFlying();
-    await rc('tp ArenaA 20 -60 0');
+    await rc(`tp ArenaA 20 ${Y} 0`);
     await sleep(800);
     mark(A);
     A.chat('//pos1');
@@ -355,7 +390,7 @@ async function main() {
       console.log('  [SKIP] WorldEdit bu sunucu surumunde calismiyor (komutlari kayitli degil); WorldEdit testi atlandi');
     }
     if (!weBroken) await check('WorldEdit secimiyle arena olusturma', async () => {
-      await rc('tp ArenaA 25 -57 5');
+      await rc(`tp ArenaA 25 ${Y + 3} 5`);
       await sleep(800);
       A.chat('//pos2');
       await sleep(800);
@@ -391,7 +426,7 @@ async function main() {
     await waitMsg(A, 'basariyla silindi');
     return waitFor(() => nearSpawn(A) && nearSpawn(B), 8000);
   });
-  await check('Silinen arena kapisi acik', () => blockIs(5, -60, -1, 'air'));
+  await check('Silinen arena kapisi acik', () => blockIs(5, Y, -1, 'air'));
 
   A.quit();
   B.quit();
