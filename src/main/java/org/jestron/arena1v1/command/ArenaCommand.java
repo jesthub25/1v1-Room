@@ -12,6 +12,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 import org.jestron.arena1v1.Arena1v1Plugin;
+import org.jestron.arena1v1.backup.BackupManager;
 import org.jestron.arena1v1.config.Settings;
 import org.jestron.arena1v1.manager.ArenaManager;
 import org.jestron.arena1v1.manager.MatchManager;
@@ -24,7 +25,7 @@ import org.jestron.arena1v1.util.Text;
 public final class ArenaCommand implements TabExecutor {
 
     private static final List<String> ADMIN_SUBCOMMANDS =
-            Arrays.asList("olustur", "arena", "sil", "reload", "setspawn", "pos1", "pos2", "bitir");
+            Arrays.asList("olustur", "arena", "sil", "reload", "setspawn", "pos1", "pos2", "bitir", "yedek");
     private static final List<String> USER_SUBCOMMANDS = Collections.singletonList("liste");
 
     private final Arena1v1Plugin plugin;
@@ -39,6 +40,10 @@ public final class ArenaCommand implements TabExecutor {
 
     private ArenaManager arenas() {
         return plugin.getArenaManager();
+    }
+
+    private BackupManager backups() {
+        return plugin.getBackupManager();
     }
 
     private MatchManager matches() {
@@ -80,6 +85,9 @@ public final class ArenaCommand implements TabExecutor {
                 break;
             case "bitir":
                 handleStop(sender, args);
+                break;
+            case "yedek":
+                handleBackup(sender, args);
                 break;
             default:
                 sendHelp(sender, label);
@@ -132,6 +140,15 @@ public final class ArenaCommand implements TabExecutor {
             settings().send(player, "secim-yok");
             return;
         }
+        Arena overlapping = arenas().overlapping(selection);
+        if (overlapping != null) {
+            settings().send(player, "arena-cakisiyor", "arena", overlapping.getName());
+            return;
+        }
+        if (backups().isRestoring(Arena.keyOf(name))) {
+            settings().send(player, "arena-hazirlaniyor");
+            return;
+        }
         arenas().create(name, selection);
         plugin.getSelectionManager().clear(player.getUniqueId());
         settings().send(player, "arena-olusturuldu", "arena", name);
@@ -166,9 +183,12 @@ public final class ArenaCommand implements TabExecutor {
             return;
         }
         Match match = matches().getMatch(arena);
-        if (match != null && match.isBusy()) {
-            settings().send(player, "mac-var", "arena", arena.getName());
-            return;
+        if (match != null) {
+            if (match.isBusy()) {
+                settings().send(player, "mac-var", "arena", arena.getName());
+                return;
+            }
+            matches().forceEnd(match, false);
         }
         Cuboid selection = plugin.getSelectionManager().getSelection(player, plugin.getLogger());
         if (selection == null) {
@@ -186,6 +206,14 @@ public final class ArenaCommand implements TabExecutor {
         arenas().setDoor(arena, selection, material);
         plugin.getSelectionManager().clear(player.getUniqueId());
         settings().send(player, "kapi-ayarlandi", "arena", arena.getName(), "blok", material.name());
+        if (settings().isBackupEnabled() && !backups().hasSaved(arena) && !backups().isRestoring(arena)) {
+            // Ilk kurulumda kalici yedek kendiliginden alinir
+            if (backups().fits(arena)) {
+                save(player, arena);
+            } else {
+                settings().send(player, "yedek-buyuk", "arena", arena.getName());
+            }
+        }
     }
 
     private void handleDelete(CommandSender sender, String[] args) {
@@ -203,6 +231,7 @@ public final class ArenaCommand implements TabExecutor {
         }
         matches().endMatchFor(arena);
         arenas().delete(arena);
+        backups().delete(arena);
         settings().send(sender, "arena-silindi", "arena", arena.getName());
     }
 
@@ -229,8 +258,12 @@ public final class ArenaCommand implements TabExecutor {
         for (Arena arena : arenas().getArenas()) {
             Match match = matches().getMatch(arena);
             String status;
-            if (match == null) {
+            if (backups().isRestoring(arena)) {
+                status = "&b[HAZIRLANIYOR]";
+            } else if (match == null) {
                 status = "&a[BOS]";
+            } else if (match.getState() == MatchState.FRIENDLY) {
+                status = "&d[KLAN: " + match.getRemainingSeconds() + "sn]";
             } else if (match.getState() == MatchState.WAITING) {
                 status = "&e[BEKLIYOR]";
             } else if (match.getState() == MatchState.FIGHTING) {
@@ -295,6 +328,51 @@ public final class ArenaCommand implements TabExecutor {
         settings().send(sender, "mac-bitirildi", "arena", arena.getName());
     }
 
+    private void handleBackup(CommandSender sender, String[] args) {
+        if (!checkAdmin(sender)) {
+            return;
+        }
+        boolean saving = args.length > 2 && args[1].equalsIgnoreCase("al");
+        if (args.length < 3 || !saving && !args[1].equalsIgnoreCase("yukle") && !args[1].equalsIgnoreCase("yükle")) {
+            sender.sendMessage(Text.colorize("&cKullanim: /1v1 yedek <al|yukle> <isim>"));
+            return;
+        }
+        Arena arena = arenas().get(args[2]);
+        if (arena == null) {
+            settings().send(sender, "arena-bulunamadi", "arena", args[2]);
+        } else if (matches().isBusy(arena)) {
+            settings().send(sender, "mac-var", "arena", arena.getName());
+        } else if (backups().isRestoring(arena)) {
+            settings().send(sender, "arena-hazirlaniyor");
+        } else if (saving) {
+            if (backups().fits(arena)) {
+                save(sender, arena);
+            } else {
+                settings().send(sender, "yedek-buyuk", "arena", arena.getName());
+            }
+        } else if (!backups().hasSaved(arena)) {
+            settings().send(sender, "yedek-yok", "arena", arena.getName());
+        } else {
+            Match waiting = matches().getMatch(arena);
+            if (waiting != null) {
+                matches().forceEnd(waiting, false);
+            }
+            settings().send(sender, "yedek-yukleniyor", "arena", arena.getName());
+            backups().load(arena, changed -> settings().send(sender, changed < 0 ? "yedek-hata" : "yedek-yuklendi",
+                    "arena", arena.getName(), "blok", String.valueOf(changed)));
+        }
+    }
+
+    private void save(CommandSender sender, Arena arena) {
+        Match waiting = matches().getMatch(arena);
+        if (waiting != null) {
+            matches().forceEnd(waiting, false);
+        }
+        settings().send(sender, "yedek-aliniyor", "arena", arena.getName());
+        backups().save(arena, result -> settings().send(sender, result < 0 ? "yedek-hata" : "yedek-alindi",
+                "arena", arena.getName()));
+    }
+
     private void sendHelp(CommandSender sender, String label) {
         String l = "/" + label;
         sender.sendMessage(Text.colorize("&8=== &c1v1 Arena Komutlari &8==="));
@@ -304,6 +382,8 @@ public final class ArenaCommand implements TabExecutor {
             sender.sendMessage(Text.colorize("&e" + l + " pos1 &7/ &e" + l + " pos2 &7- WorldEdit'siz alan secimi"));
             sender.sendMessage(Text.colorize("&e" + l + " sil <isim> &7- Arena sil"));
             sender.sendMessage(Text.colorize("&e" + l + " bitir <isim> &7- Devam eden maci bitir"));
+            sender.sendMessage(Text.colorize("&e" + l + " yedek al <isim> &7- Arenanin kalici yedegini al"));
+            sender.sendMessage(Text.colorize("&e" + l + " yedek yukle <isim> &7- Arenayi yedekten geri yukle"));
             sender.sendMessage(Text.colorize("&e" + l + " reload &7- Config yenile"));
             sender.sendMessage(Text.colorize("&e" + l + " setspawn &7- Spawn noktasi ayarla"));
         }
@@ -335,9 +415,14 @@ public final class ArenaCommand implements TabExecutor {
                 case "kapi":
                 case "bitir":
                     return filter(arenas().getArenaNames(), args[1]);
+                case "yedek":
+                    return filter(Arrays.asList("al", "yukle"), args[1]);
                 default:
                     return Collections.emptyList();
             }
+        }
+        if (args.length == 3 && sub.equals("yedek")) {
+            return filter(arenas().getArenaNames(), args[2]);
         }
         if (args.length == 3 && (sub.equals("arena") || sub.equals("kapi"))) {
             String input = args[2].toUpperCase(Locale.ROOT);

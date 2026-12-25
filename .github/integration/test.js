@@ -1,135 +1,12 @@
 // 1v1Arena gercek sunucu entegrasyon testi (mineflayer botlari + RCON)
 'use strict';
 
-const path = require('path');
-const mineflayer = require(path.join(__dirname, 'node_modules', 'mineflayer'));
-const { Rcon } = require(path.join(__dirname, 'node_modules', 'rcon-client'));
-const { Vec3 } = require(path.join(__dirname, 'node_modules', 'vec3'));
-const mcData = require(path.join(__dirname, 'node_modules', 'minecraft-data'));
-const mcProtocol = require(path.join(__dirname, 'node_modules', 'minecraft-protocol'));
-const supported = mcData.supportedVersions.pc;
+const {
+  VERSION, Y, Vec3, sleep, check, rc, waitFor, makeBot, mark, waitMsg, inArea, nearSpawn, blockIs, itemsInArena, enterBoth,
+  connect, pickBotVersion, finish,
+} = require('./lib');
 
-const VERSION = process.argv[2];
-let BOT_VERSION = VERSION;
 const HAS_WE = process.argv[3] === '1';
-
-// 1.18+ dunyalari y=-64'ten baslar (superflat zemin -61); 1.16-1.17'de zemin y=3
-const NEW_WORLD = (() => {
-  const p = (process.argv[2] || '').split('.').map((x) => parseInt(x, 10) || 0);
-  return p[0] > 1 || p[1] >= 18;
-})();
-const Y = NEW_WORLD ? -60 : 4;
-const SPAWN = { x: 5.5, y: Y, z: -9.5 };
-const AREA = { minX: 0, maxX: 10, minZ: 0, maxZ: 10 };
-
-const failures = [];
-let passed = 0;
-let rcon;
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function ok(name) {
-  passed++;
-  console.log(`  [OK]   ${name}`);
-}
-
-function fail(name, detail) {
-  failures.push(name);
-  console.log(`  [FAIL] ${name}${detail ? ' -> ' + detail : ''}`);
-}
-
-async function check(name, fn) {
-  try {
-    const res = await fn();
-    if (res === false) fail(name);
-    else ok(name);
-  } catch (e) {
-    fail(name, e && e.message ? e.message : String(e));
-  }
-}
-
-async function rc(cmd) {
-  const res = await rcon.send(cmd);
-  console.log(`  rcon> ${cmd}${res ? ' => ' + res.replace(/§./g, '').trim() : ''}`);
-  return res.replace(/§./g, '');
-}
-
-async function waitFor(pred, timeout = 8000, step = 100) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    try {
-      if (await pred()) return true;
-    } catch (_) { /* tekrar dene */ }
-    await sleep(step);
-  }
-  return false;
-}
-
-function makeBot(name) {
-  return new Promise((resolve, reject) => {
-    const bot = mineflayer.createBot({
-      host: '127.0.0.1',
-      port: 25565,
-      username: name,
-      version: BOT_VERSION,
-      auth: 'offline',
-      checkTimeoutInterval: 120000,
-    });
-    bot.msgs = [];
-    bot.mark = 0;
-    bot.on('messagestr', (m, position) => {
-      if (position === 'game_info') return; // action bar
-      bot.msgs.push(m);
-      console.log(`    [${name}] ${m}`);
-    });
-    bot.on('error', (e) => console.log(`    [${name}] error: ${e.message}`));
-    bot.on('kicked', (r) => console.log(`    [${name}] kicked: ${JSON.stringify(r)}`));
-    const t = setTimeout(() => reject(new Error(`${name} spawn zaman asimi`)), 90000);
-    bot.once('spawn', () => {
-      clearTimeout(t);
-      resolve(bot);
-    });
-  });
-}
-
-function mark(...bots) {
-  for (const b of bots) b.mark = b.msgs.length;
-}
-
-async function waitMsg(bot, text, timeout = 8000) {
-  const found = await waitFor(() => bot.msgs.slice(bot.mark).some((m) => m.includes(text)), timeout);
-  if (!found) throw new Error(`"${text}" mesaji gelmedi (${bot.username})`);
-  return true;
-}
-
-function inArea(bot) {
-  const p = bot.entity.position;
-  return p.x >= AREA.minX && p.x < AREA.maxX + 1 && p.z >= AREA.minZ && p.z < AREA.maxZ + 1;
-}
-
-function nearSpawn(bot) {
-  const p = bot.entity.position;
-  return Math.hypot(p.x - SPAWN.x, p.z - SPAWN.z) < 3 && Math.abs(p.y - SPAWN.y) < 3;
-}
-
-async function blockIs(x, y, z, id) {
-  const r = await rc(`execute if block ${x} ${y} ${z} minecraft:${id}`);
-  return /passed/i.test(r);
-}
-
-async function itemsInArena() {
-  const r = await rc(`execute if entity @e[type=item,x=0,y=${Y - 1},z=0,dx=10,dy=10,dz=10]`);
-  return /passed/i.test(r);
-}
-
-async function enterBoth(A, B) {
-  mark(A, B);
-  await rc(`tp ArenaA 2 ${Y} 5`);
-  await sleep(600);
-  await rc(`tp ArenaB 8 ${Y} 5`);
-  await waitMsg(A, '1v1 basladi');
-  await waitMsg(B, '1v1 basladi');
-}
 
 async function smokeOnly() {
   console.log(`mineflayer ${VERSION} surumunu desteklemiyor: sadece konsol testi yapiliyor.`);
@@ -139,28 +16,14 @@ async function smokeOnly() {
 }
 
 async function main() {
-  rcon = await Rcon.connect({ host: '127.0.0.1', port: 25575, password: 'test' });
+  await connect();
   console.log(`== 1v1Arena entegrasyon testi | Paper ${VERSION} | WorldEdit: ${HAS_WE ? 'var' : 'yok'} ==`);
 
   await check('Plugin yuklu ve konsol komutu calisiyor', async () => /Arena Listesi/.test(await rc('1v1 liste')));
 
-  if (!supported.includes(VERSION)) {
-    // Ayni protokolu kullanan desteklenen bir surum varsa onunla baglan
-    let alt = null;
-    try {
-      const ping = await mcProtocol.ping({ host: '127.0.0.1', port: 25565 });
-      const proto = ping && ping.version ? ping.version.protocol : null;
-      const same = (mcData.postNettyVersionsByProtocolVersion.pc[proto] || []).map((v) => v.minecraftVersion);
-      alt = same.find((v) => supported.includes(v)) || null;
-      console.log(`Sunucu protokolu ${proto}; ayni protokollu desteklenen surum: ${alt || 'yok'}`);
-    } catch (e) {
-      console.log('Ping basarisiz: ' + e.message);
-    }
-    if (!alt) {
-      await smokeOnly();
-      return;
-    }
-    BOT_VERSION = alt;
+  if (!(await pickBotVersion())) {
+    await smokeOnly();
+    return;
   }
 
   let A = await makeBot('ArenaA');
@@ -317,10 +180,79 @@ async function main() {
   // ---------------------------------------------------------------- tur 2: sure doldu
   console.log('-- Tur 2: sure dolunca berabere');
   await sleep(1500);
+  await rc(`setblock 1 ${Y} 9 minecraft:dirt`);
+  await check('Mac yokken yetkisiz oyuncu arena blogunu kiramaz', async () => {
+    mark(B);
+    await rc(`tp ArenaB 2 ${Y} 9`);
+    await sleep(1200);
+    try {
+      await Promise.race([B.dig(B.blockAt(new Vec3(1, Y, 9)), true), sleep(4000)]);
+    } catch (_) { /* iptal edilen kazma */ }
+    await sleep(500);
+    if (!(await blockIs(1, Y, 9, 'dirt'))) throw new Error('blok kirildi');
+    await waitMsg(B, 'Arenanin bloklarina dokunamazsin');
+    await rc(`tp ArenaB 6 ${Y} -12`);
+    await sleep(800);
+    return true;
+  });
+  await rc('clear ArenaB');
+  await rc('give ArenaB minecraft:shulker_box 1');
+  await rc('give ArenaB minecraft:chest 1');
+  await sleep(800);
   await check('Ikinci mac baslar', () => enterBoth(A, B));
+  await check('Arenanin blogu macta kirilabilir ama item vermez', async () => {
+    await rc(`tp ArenaA 2 ${Y} 9`);
+    await sleep(1000);
+    await Promise.race([A.dig(A.blockAt(new Vec3(1, Y, 9)), true), sleep(4000)]);
+    await sleep(500);
+    if (!(await blockIs(1, Y, 9, 'air'))) throw new Error('blok kirilamadi');
+    return !(await itemsInArena());
+  });
+  await check('Macta sandik ve shulker konabilir', async () => {
+    const put = async (item, x, z) => {
+      await B.equip(B.inventory.items().find((i) => i.name === item), 'hand');
+      await B.placeBlock(B.blockAt(new Vec3(x, Y - 1, z)), new Vec3(0, 1, 0)).catch(() => {});
+      await sleep(400);
+      return blockIs(x, Y, z, item);
+    };
+    if (!(await put('shulker_box', 7, 3))) throw new Error('shulker konamadi');
+    if (!(await put('chest', 9, 3))) throw new Error('sandik konamadi');
+    await rc(`data merge block 7 ${Y} 3 {Items:[{Slot:0b,id:"minecraft:emerald",Count:5b,count:5}]}`);
+    await rc(`data merge block 9 ${Y} 3 {Items:[{Slot:0b,id:"minecraft:gold_ingot",Count:7b,count:7}]}`);
+    return true;
+  });
+  await rc(`fill 2 ${Y + 5} 2 4 ${Y + 5} 4 minecraft:air`);
+  await rc(`setblock 3 ${Y} 7 minecraft:stone`);
+  await rc(`setblock 6 ${Y} 8 minecraft:water`);
   await check('Sure dolunca berabere mesaji', () => waitMsg(A, 'Sure doldu', 25000));
   await check('Berabere sonrasi iki oyuncu da spawn noktasinda', () => waitFor(() => nearSpawn(A) && nearSpawn(B), 8000));
   await check('Berabere sonrasi kapi acik', () => blockIs(5, Y, -1, 'air'));
+  await check('Arena mac oncesi haline dondu', async () => {
+    const back = async () => (await blockIs(3, Y, 7, 'air')) && (await blockIs(6, Y, 8, 'air')) && (await blockIs(7, Y, 8, 'air'))
+      && (await blockIs(3, Y + 5, 3, 'glass')) && (await blockIs(1, Y, 9, 'dirt')) && (await blockIs(7, Y, 3, 'air')) && (await blockIs(9, Y, 3, 'air'));
+    return waitFor(back, 8000, 500);
+  });
+  await check('Konulan sandik ve shulker icindekilerle sahibine dondu', async () => {
+    await sleep(500);
+    const names = B.inventory.items().map((i) => `${i.name}x${i.count}`).sort().join(',');
+    if (names !== 'chestx1,gold_ingotx7,shulker_boxx1') throw new Error(names);
+    const inv = await rc('data get entity ArenaB Inventory');
+    return /emerald/.test(inv);
+  });
+  await rc(`setblock 1 ${Y} 9 minecraft:air`);
+  await rc('clear ArenaB');
+  await check('Kalici yedek alinir ve geri yuklenir', async () => {
+    await rc('gamemode creative ArenaA');
+    mark(A);
+    A.chat('/1v1 yedek al test1');
+    await waitMsg(A, 'yedegi alindi');
+    await rc(`fill 2 ${Y} 2 8 ${Y + 2} 8 minecraft:stone`);
+    mark(A);
+    A.chat('/1v1 yedek yukle test1');
+    await waitMsg(A, 'Degisen blok: 147');
+    await rc('gamemode survival ArenaA');
+    return blockIs(5, Y + 1, 5, 'air');
+  });
 
   // ---------------------------------------------------------------- tur 3: oyundan cikma
   console.log('-- Tur 3: mac sirasinda oyundan cikma');
@@ -433,13 +365,4 @@ async function main() {
   await sleep(1000);
 }
 
-main()
-  .catch((e) => {
-    fail('Beklenmeyen test hatasi', e && e.stack ? e.stack : String(e));
-  })
-  .finally(async () => {
-    try { if (rcon) await rcon.end(); } catch (_) { /* yok say */ }
-    console.log(`\nSonuc: ${passed} basarili, ${failures.length} basarisiz`);
-    if (failures.length) console.log('Basarisiz: ' + failures.join(' | '));
-    process.exit(failures.length ? 1 : 0);
-  });
+finish(main());

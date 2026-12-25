@@ -1,11 +1,16 @@
 package org.jestron.arena1v1.model;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.bukkit.Material;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.Location;
+import org.bukkit.block.Block;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
@@ -20,10 +25,19 @@ public final class Match {
     private MatchState state = MatchState.WAITING;
     private int remainingSeconds;
     private BukkitTask timerTask;
-    private BukkitTask endTask;
     /** Mac basinda gercekten yerlestirilen kapi (reload/duzenleme sonrasi dogru alanin temizlenmesi icin). */
     private Cuboid placedDoor;
-    private Material placedDoorMaterial;
+    /** Dovuscu disariya dusurse geri konacagi son yer. */
+    private final Map<UUID, Location> lastInside = new HashMap<>();
+    /** Mac baslarken ucusu kapatilanlar; bitince geri verilir. */
+    private final Set<UUID> flyers = new HashSet<>();
+    /** Mac sirasinda oyuncularin koydugu bloklar. */
+    private final Set<Block> placedBlocks = new HashSet<>();
+    /** Oyuncularin koydugu sandik, shulker vb. ve sahipleri: mac sonunda icindekiler kaybolmaz. */
+    private final Map<Block, UUID> placedContainers = new HashMap<>();
+    /** Mac basindaki arena yedegi; yedekleme kapaliysa null. */
+    private CompletableFuture<?> backup;
+    private long startedAt;
 
     public Match(Arena arena) {
         this.arena = arena;
@@ -38,14 +52,12 @@ public final class Match {
     }
 
     public boolean addPlayer(UUID uuid) {
-        if (players.size() >= MAX_PLAYERS) {
-            return false;
-        }
-        return players.add(uuid);
+        return players.size() < MAX_PLAYERS && players.add(uuid);
     }
 
-    public boolean removePlayer(UUID uuid) {
-        return players.remove(uuid);
+    public void removePlayer(UUID uuid) {
+        players.remove(uuid);
+        lastInside.remove(uuid);
     }
 
     public boolean hasPlayer(UUID uuid) {
@@ -76,8 +88,9 @@ public final class Match {
         this.state = state;
     }
 
+    /** Kapilar kapali mi (dovus ya da bitis asamasi). */
     public boolean isBusy() {
-        return state != MatchState.WAITING;
+        return state == MatchState.FIGHTING || state == MatchState.ENDING;
     }
 
     public int getRemainingSeconds() {
@@ -88,60 +101,56 @@ public final class Match {
         this.remainingSeconds = remainingSeconds;
     }
 
-    public BukkitTask getTimerTask() {
-        return timerTask;
-    }
-
     public void setTimerTask(BukkitTask timerTask) {
+        cancelTimer();
         this.timerTask = timerTask;
     }
 
-    public BukkitTask getEndTask() {
-        return endTask;
-    }
-
-    public void setEndTask(BukkitTask endTask) {
-        this.endTask = endTask;
+    public void cancelTimer() {
+        if (timerTask != null) {
+            timerTask.cancel();
+            timerTask = null;
+        }
     }
 
     public Cuboid getPlacedDoor() {
         return placedDoor;
     }
 
-    public Material getPlacedDoorMaterial() {
-        return placedDoorMaterial;
-    }
-
-    public void setPlacedDoor(Cuboid placedDoor, Material material) {
+    public void setPlacedDoor(Cuboid placedDoor) {
         this.placedDoor = placedDoor;
-        this.placedDoorMaterial = material;
     }
 
-    public void cancelTimer() {
-        if (timerTask != null) {
-            try {
-                timerTask.cancel();
-            } catch (IllegalStateException ignored) {
-                // zaten iptal edilmis
-            }
-            timerTask = null;
-        }
+    public Map<UUID, Location> getLastInside() {
+        return lastInside;
     }
 
-    public void cancelEndTask() {
-        if (endTask != null) {
-            try {
-                endTask.cancel();
-            } catch (IllegalStateException ignored) {
-                // zaten iptal edilmis
-            }
-            endTask = null;
-        }
+    public Set<UUID> getFlyers() {
+        return flyers;
     }
 
-    public void cancelAllTasks() {
-        cancelTimer();
-        cancelEndTask();
+    public Set<Block> getPlacedBlocks() {
+        return placedBlocks;
+    }
+
+    public Map<Block, UUID> getPlacedContainers() {
+        return placedContainers;
+    }
+
+    public CompletableFuture<?> getBackup() {
+        return backup;
+    }
+
+    public void setBackup(CompletableFuture<?> backup) {
+        this.backup = backup;
+    }
+
+    public long getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(long startedAt) {
+        this.startedAt = startedAt;
     }
 
     public String getFormattedTime() {

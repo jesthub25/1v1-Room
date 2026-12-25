@@ -3,6 +3,7 @@ package org.jestron.arena1v1;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jestron.arena1v1.backup.BackupManager;
 import org.jestron.arena1v1.command.ArenaCommand;
 import org.jestron.arena1v1.config.Settings;
 import org.jestron.arena1v1.listener.ArenaListener;
@@ -17,6 +18,7 @@ public final class Arena1v1Plugin extends JavaPlugin {
     private Settings settings;
     private ArenaManager arenaManager;
     private MatchManager matchManager;
+    private BackupManager backupManager;
     private SelectionManager selectionManager;
 
     @Override
@@ -28,7 +30,8 @@ public final class Arena1v1Plugin extends JavaPlugin {
         this.arenaManager.load();
 
         this.selectionManager = new SelectionManager();
-        this.matchManager = new MatchManager(this);
+        this.backupManager = new BackupManager(this);
+        this.matchManager = new MatchManager(this, backupManager);
 
         PluginCommand command = getCommand("1v1");
         if (command == null) {
@@ -45,12 +48,12 @@ public final class Arena1v1Plugin extends JavaPlugin {
         pm.registerEvents(new CommandBlockListener(this), this);
         pm.registerEvents(new ProtectionListener(this), this);
 
-        // Dunyalar (Multiverse vb.) tamamen yuklendikten sonra, onceki bir cokme/kapanmadan
-        // kalmis olabilecek kapi bloklarini temizle. Kapilar sadece mac sirasinda kapalidir.
+        // Dunyalar (Multiverse vb.) tamamen yuklendikten sonra, onceki bir cokme/kapanmadan kalmis
+        // kapilari ac ve yarida kalan maclarin arenalarini eski haline getir.
         getServer().getScheduler().runTask(this, () -> {
-            if (matchManager != null) {
-                matchManager.openAllIdleDoors();
-            }
+            matchManager.openAllIdleDoors();
+            backupManager.recover();
+            getLogger().info(matchManager.describeHooks());
         });
 
         getLogger().info("1v1Arena v" + getDescription().getVersion() + " aktif edildi! ("
@@ -61,6 +64,9 @@ public final class Arena1v1Plugin extends JavaPlugin {
     public void onDisable() {
         if (matchManager != null) {
             matchManager.shutdown();
+        }
+        if (backupManager != null) {
+            backupManager.shutdown();
         }
         getLogger().info("1v1Arena plugini devre disi birakildi!");
     }
@@ -75,6 +81,10 @@ public final class Arena1v1Plugin extends JavaPlugin {
 
     public MatchManager getMatchManager() {
         return matchManager;
+    }
+
+    public BackupManager getBackupManager() {
+        return backupManager;
     }
 
     public SelectionManager getSelectionManager() {

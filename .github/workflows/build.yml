@@ -77,6 +77,74 @@ jobs:
       - name: Gercek sunucuda test
         run: bash .github/integration/run.sh "${{ matrix.paper }}" dist/1v1Arena-*.jar
 
+  baglanti-jarlari:
+    name: Klan, RoseAC, HubThat derle (yalniz test icin)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Derle
+        run: |
+          mkdir jarlar
+          git clone -q --depth 1 https://github.com/jesthub25/Klan-KilicEfekt klan
+          (cd klan && mvn -B -ntp -q package -DskipTests)
+          cp "$(ls klan/target/ClanSwordPlugin-*.jar | grep -v original | head -1)" jarlar/ClanSwordPlugin.jar
+          git clone -q --depth 1 https://github.com/jesthub25/RoseAC roseac
+          (cd roseac && mvn -B -ntp -q package -DskipTests)
+          cp "$(ls roseac/target/RoseAC-*.jar | grep -v original | head -1)" jarlar/RoseAC.jar
+          git clone -q https://github.com/mind-overflow/HubThat hubthat
+          (cd hubthat && git checkout -q ffeac5c && mvn -B -ntp -q package -DskipTests -Dproject.build.sourceEncoding=UTF-8)
+          cp hubthat/target/HubThat-*.jar jarlar/HubThat.jar
+          ls -la jarlar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baglanti-jarlari
+          path: jarlar/*.jar
+          if-no-files-found: error
+
+  hooks:
+    name: Klan + RoseAC + HubThat, Paper ${{ matrix.paper }}
+    needs: [build, baglanti-jarlari]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        paper: ['1.16.5', '1.18.2', '1.20.1', '1.21.4', '1.21.11']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            17
+            21
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: 1v1Arena
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: baglanti-jarlari
+          path: jarlar
+
+      - name: Test bagimliliklari
+        working-directory: .github/integration
+        run: npm install --no-audit --no-fund
+
+      - name: Baglanti ve cokme testi
+        run: bash .github/integration/run.sh "${{ matrix.paper }}" dist/1v1Arena-*.jar jarlar
+
   release:
     name: Release
     # main'e push: pom.xml'deki surum icin release yoksa otomatik olusturur (v<surum>).
@@ -84,7 +152,7 @@ jobs:
     if: >-
       github.event_name == 'release' ||
       (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
-    needs: [build, integration]
+    needs: [build, integration, hooks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

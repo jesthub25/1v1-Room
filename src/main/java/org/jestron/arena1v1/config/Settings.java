@@ -30,6 +30,17 @@ public final class Settings {
     private boolean teleportEffect;
     private String teleportEffectName;
     private Set<String> allowedCommands = Collections.emptySet();
+    private boolean disableFlight;
+    private boolean protectArenas;
+    private boolean breakArenaBlocks;
+    private boolean backupEnabled;
+    private boolean clearItems;
+    private long backupMaxBlocks;
+    private int backupMillisPerTick;
+    private boolean clanEnabled;
+    private int clanLeaveSeconds;
+    private boolean roseEnabled;
+    private boolean hubThatEnabled;
 
     public Settings(Arena1v1Plugin plugin) {
         this.plugin = plugin;
@@ -48,6 +59,17 @@ public final class Settings {
         killOnQuit = config.getBoolean("arena.cikista-oldur", true);
         teleportEffect = config.getBoolean("arena.efekt-ver", true);
         teleportEffectName = config.getString("arena.teleport-efekti", "ENDER_SIGNAL");
+        disableFlight = config.getBoolean("arena.ucusu-kapat", true);
+        protectArenas = config.getBoolean("arena.koruma", true);
+        breakArenaBlocks = config.getBoolean("arena.arena-bloklari-kirilabilir", true);
+        backupEnabled = config.getBoolean("yedek.aktif", true);
+        clearItems = config.getBoolean("yedek.yerdeki-itemleri-temizle", false);
+        backupMaxBlocks = clamp(config.getInt("yedek.en-fazla-blok", 3000000), 1, 20000000);
+        backupMillisPerTick = clamp(config.getInt("yedek.tik-basina-ms", 3), 1, 25);
+        clanEnabled = config.getBoolean("klan.aktif", true);
+        clanLeaveSeconds = clamp(config.getInt("klan.cikis-suresi", 60), 3, 3600);
+        roseEnabled = config.getBoolean("roseac.aktif", true);
+        hubThatEnabled = config.getBoolean("hubthat.aktif", true);
 
         Set<String> allowed = new HashSet<>();
         List<String> list = config.getStringList("arena.izinli-komutlar");
@@ -126,6 +148,50 @@ public final class Settings {
         return teleportEffectName;
     }
 
+    public boolean isDisableFlight() {
+        return disableFlight;
+    }
+
+    public boolean isProtectArenas() {
+        return protectArenas;
+    }
+
+    public boolean isBreakArenaBlocks() {
+        return breakArenaBlocks;
+    }
+
+    public boolean isBackupEnabled() {
+        return backupEnabled;
+    }
+
+    public boolean isClearItems() {
+        return clearItems;
+    }
+
+    public long getBackupMaxBlocks() {
+        return backupMaxBlocks;
+    }
+
+    public int getBackupMillisPerTick() {
+        return backupMillisPerTick;
+    }
+
+    public boolean isClanEnabled() {
+        return clanEnabled;
+    }
+
+    public int getClanLeaveSeconds() {
+        return clanLeaveSeconds;
+    }
+
+    public boolean isRoseEnabled() {
+        return roseEnabled;
+    }
+
+    public boolean isHubThatEnabled() {
+        return hubThatEnabled;
+    }
+
     public Set<String> getAllowedCommands() {
         return allowedCommands;
     }
@@ -164,22 +230,6 @@ public final class Settings {
     }
 
     // ------------------------------------------------------------------ spawn
-
-    /**
-     * Ayarlanmis spawn noktasi; ayarlanmamissa veya dunyasi yuklu degilse ana dunyanin spawn noktasi.
-     * Hic dunya yoksa null.
-     */
-    public Location getSpawnOrDefault() {
-        Location spawn = getConfiguredSpawn();
-        if (spawn != null) {
-            return spawn;
-        }
-        List<World> worlds = Bukkit.getWorlds();
-        if (worlds.isEmpty()) {
-            return null;
-        }
-        return worlds.get(0).getSpawnLocation();
-    }
 
     /** Sadece config'de ayarlanmis ve dunyasi yuklu spawn; yoksa null. */
     public Location getConfiguredSpawn() {

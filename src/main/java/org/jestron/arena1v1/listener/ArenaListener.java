@@ -11,14 +11,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.jestron.arena1v1.Arena1v1Plugin;
 import org.jestron.arena1v1.manager.MatchManager;
 import org.jestron.arena1v1.model.Arena;
 import org.jestron.arena1v1.model.Match;
-import org.jestron.arena1v1.model.MatchState;
 
 public final class ArenaListener implements Listener {
 
@@ -35,101 +36,117 @@ public final class ArenaListener implements Listener {
         return plugin.getMatchManager();
     }
 
+    // ------------------------------------------------------------------ hareket
+
+    /** En sik calisan olay: blok degismediyse hemen cikar, arena chunk dizininden bulunur. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
         Location from = event.getFrom();
         Location to = event.getTo();
-        if (to == null) {
-            return;
-        }
-        if (from.getBlockX() == to.getBlockX()
+        if (to == null || from.getBlockX() == to.getBlockX()
                 && from.getBlockY() == to.getBlockY()
-                && from.getBlockZ() == to.getBlockZ()
-                && sameWorld(from, to)) {
+                && from.getBlockZ() == to.getBlockZ()) {
             return;
         }
-        handleLocationChange(event.getPlayer(), from, to, event, false);
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onTeleport(PlayerTeleportEvent event) {
         Player player = event.getPlayer();
-        if (matches().isInternalTeleport(player)) {
-            return;
-        }
-        Location to = event.getTo();
-        if (to == null) {
-            return;
-        }
-        handleLocationChange(player, event.getFrom(), to, event, true);
-    }
-
-    /**
-     * Hareket ve isinlanmalarin ortak kontrolu.
-     *
-     * @param cancellable olay; iptal etmek icin kullanilir
-     */
-    private void handleLocationChange(Player player, Location from, Location to,
-                                      org.bukkit.event.Cancellable cancellable, boolean teleport) {
-        MatchManager mm = matches();
-        Match match = mm.getMatch(player);
-
+        Match match = matches().getMatch(player);
         if (match != null) {
-            Arena arena = match.getArena();
-            if (match.getState() == MatchState.WAITING) {
-                if (!arena.getArea().contains(to)) {
-                    mm.leaveLobby(player, match, true);
+            if (!match.isBusy()) {
+                if (!match.getArena().getArea().contains(to)) {
+                    matches().leaveLobby(player, match, true);
                 }
-                return;
-            }
-            // Dovus / bitis asamasi: arenadan kacis yok
-            if (!arena.getArea().containsHorizontally(to)) {
-                // Zaten disaridaysa (hatali alan vb.) oyuncuyu kilitleme
-                if (!teleport && !arena.getArea().containsHorizontally(from)) {
-                    return;
-                }
-                cancellable.setCancelled(true);
+            } else if (!match.getArena().getArea().containsHorizontally(to)
+                    && match.getArena().getArea().containsHorizontally(from)) {
+                // Zaten disaridaysa kilitlenmez; saniyelik kontrol iceri geri koyar
+                event.setCancelled(true);
                 warn(player, "kacis-yok");
             }
             return;
         }
-
-        if (player.hasPermission("arena.bypass") || !mm.isEligibleToJoin(player)) {
+        Arena arena = plugin.getArenaManager().at(to);
+        if (arena == null || !arena.hasDoor() || matches().isExempt(player)) {
             return;
         }
-
-        for (Arena arena : plugin.getArenaManager().getArenas()) {
-            if (!arena.hasDoor() || !arena.getArea().contains(to)) {
-                continue;
+        String closed = matches().closedReason(arena);
+        if (closed == null) {
+            matches().tryJoin(player, arena);
+            return;
+        }
+        warn(player, closed);
+        if (!arena.getArea().contains(from)) {
+            event.setCancelled(true);
+            return;
+        }
+        // Iceride kalmis (ornegin giris aninda): disari gonderilir
+        later(player, () -> {
+            if (arena.getArea().contains(player.getLocation()) && matches().closedReason(arena) != null) {
+                matches().teleportToSpawn(player);
             }
-            if (mm.isBusy(arena)) {
-                // Mac devam eden arenaya giris yok
-                if (!teleport && arena.getArea().contains(from)) {
-                    // Zaten iceride kalmis (ornegin giris aninda): disari gonder
-                    warn(player, "arena-mesgul");
-                    plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        if (player.isOnline() && mm.getMatch(player) == null && arena.getArea().contains(player.getLocation())) {
-                            mm.teleportToSpawn(player);
-                        }
-                    });
-                    return;
+        });
+    }
+
+    // ------------------------------------------------------------------ isinlanma
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        Player player = event.getPlayer();
+        Location to = event.getTo();
+        if (to == null || matches().isInternalTeleport(player)) {
+            return;
+        }
+        Match match = matches().getMatch(player);
+        if (match != null) {
+            if (matches().isControlled(player)) {
+                matches().handleControl(player, match);
+            } else if (!match.isBusy()) {
+                if (!match.getArena().getArea().contains(to)) {
+                    matches().leaveLobby(player, match, true);
                 }
-                cancellable.setCancelled(true);
-                warn(player, "arena-mesgul");
-                return;
-            }
-            if (teleport) {
-                // Isinlanma tamamlandiktan sonra konum dogrulanarak katilim yapilir
-                plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    if (player.isOnline() && mm.getMatch(player) == null && arena.getArea().contains(player.getLocation())) {
-                        mm.tryJoin(player, arena);
-                    }
-                });
-            } else {
-                mm.tryJoin(player, arena);
+            } else if (!match.getArena().getArea().containsForTeleport(to)) {
+                event.setCancelled(true);
+                warn(player, "kacis-yok");
             }
             return;
         }
+        Location instead = matches().redirectAfterControl(player, to);
+        if (instead != null) {
+            event.setTo(instead);
+            return;
+        }
+        Arena arena = plugin.getArenaManager().at(to);
+        if (arena == null || !arena.hasDoor() || matches().isExempt(player)) {
+            return;
+        }
+        String closed = matches().closedReason(arena);
+        if (closed != null) {
+            event.setCancelled(true);
+            warn(player, closed);
+            return;
+        }
+        // Isinlanma tamamlandiktan sonra konum dogrulanarak katilim yapilir
+        later(player, () -> {
+            if (matches().getMatch(player) == null && arena.getArea().contains(player.getLocation())) {
+                matches().tryJoin(player, arena);
+            }
+        });
+    }
+
+    /** Portal ayri bir olaydir: arenaya portal kurup kacilamasin. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPortal(PlayerPortalEvent event) {
+        Player player = event.getPlayer();
+        if (matches().isInActiveMatch(player) && !matches().isControlled(player)) {
+            event.setCancelled(true);
+            warn(player, "kacis-yok");
+        }
+    }
+
+    private void later(Player player, Runnable action) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                action.run();
+            }
+        });
     }
 
     private void warn(Player player, String key) {
@@ -142,9 +159,7 @@ public final class ArenaListener implements Listener {
         plugin.getSettings().send(player, key);
     }
 
-    private static boolean sameWorld(Location a, Location b) {
-        return a.getWorld() != null && b.getWorld() != null && a.getWorld().getName().equals(b.getWorld().getName());
-    }
+    // ------------------------------------------------------------------ olum, giris, cikis
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
@@ -161,13 +176,9 @@ public final class ArenaListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
         // Bir tick sonra: diger pluginlerin giris isinlamalari tamamlansin
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (player.isOnline()) {
-                matches().handleJoin(player);
-            }
-        });
+        Player player = event.getPlayer();
+        later(player, () -> matches().handleJoin(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -176,5 +187,10 @@ public final class ArenaListener implements Listener {
         warnCooldown.remove(player.getUniqueId());
         plugin.getSelectionManager().clear(player.getUniqueId());
         matches().handleQuit(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldLoad(WorldLoadEvent event) {
+        plugin.getBackupManager().onWorldLoad(event.getWorld());
     }
 }

@@ -5,11 +5,15 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
@@ -29,6 +33,11 @@ public final class ArenaManager {
     private final File file;
     private YamlConfiguration config;
     private final Map<String, Arena> arenas = new LinkedHashMap<>();
+    /** Dunya -> chunk -> arenalar. Hareket olaylari butun arenalari dolasmasin diye. */
+    private final Map<String, Map<Long, List<Arena>>> byChunk = new HashMap<>();
+    /** Dizine sigmayacak kadar genis alanlar; tek tek bakilir. */
+    private final List<Arena> huge = new ArrayList<>();
+    private static final long MAX_INDEXED_CHUNKS = 20_000L;
 
     public ArenaManager(Arena1v1Plugin plugin) {
         this.plugin = plugin;
@@ -40,6 +49,11 @@ public final class ArenaManager {
     }
 
     public void load() {
+        loadFile();
+        index();
+    }
+
+    private void loadFile() {
         arenas.clear();
         if (!file.exists()) {
             File parent = file.getParentFile();
@@ -120,6 +134,7 @@ public final class ArenaManager {
     public Arena create(String name, Cuboid area) {
         Arena arena = new Arena(name, area);
         arenas.put(arena.getKey(), arena);
+        index();
         write(arena);
         save();
         return arena;
@@ -133,8 +148,69 @@ public final class ArenaManager {
 
     public void delete(Arena arena) {
         arenas.remove(arena.getKey());
+        index();
         config.set(ROOT + "." + arena.getName(), null);
         save();
+    }
+
+    private void index() {
+        byChunk.clear();
+        huge.clear();
+        for (Arena arena : arenas.values()) {
+            Cuboid a = arena.getArea();
+            long wide = (a.getMaxX() >> 4) - (a.getMinX() >> 4) + 1L;
+            if (wide * ((a.getMaxZ() >> 4) - (a.getMinZ() >> 4) + 1L) > MAX_INDEXED_CHUNKS) {
+                huge.add(arena);
+                continue;
+            }
+            Map<Long, List<Arena>> world = byChunk.computeIfAbsent(a.getWorldName(), k -> new HashMap<>());
+            for (int x = a.getMinX() >> 4; x <= a.getMaxX() >> 4; x++) {
+                for (int z = a.getMinZ() >> 4; z <= a.getMaxZ() >> 4; z++) {
+                    world.computeIfAbsent(chunkKey(x, z), k -> new ArrayList<>(1)).add(arena);
+                }
+            }
+        }
+    }
+
+    private static long chunkKey(int x, int z) {
+        return (long) x << 32 | z & 0xFFFFFFFFL;
+    }
+
+    private List<Arena> near(World world, int x, int z) {
+        Map<Long, List<Arena>> chunks = byChunk.get(world.getName());
+        List<Arena> here = chunks == null ? null : chunks.get(chunkKey(x >> 4, z >> 4));
+        return here == null ? huge : here;
+    }
+
+    /** Konumdaki arena; yoksa null. */
+    public Arena at(Location loc) {
+        if (loc.getWorld() != null) {
+            for (Arena arena : near(loc.getWorld(), loc.getBlockX(), loc.getBlockZ())) {
+                if (arena.getArea().contains(loc)) {
+                    return arena;
+                }
+            }
+        }
+        return null;
+    }
+
+    public Arena at(Block block) {
+        for (Arena arena : near(block.getWorld(), block.getX(), block.getZ())) {
+            if (arena.getArea().contains(block)) {
+                return arena;
+            }
+        }
+        return null;
+    }
+
+    /** Bu alanla cakisan arena; yoksa null. */
+    public Arena overlapping(Cuboid area) {
+        for (Arena arena : arenas.values()) {
+            if (arena.getArea().intersects(area)) {
+                return arena;
+            }
+        }
+        return null;
     }
 
     public Arena get(String name) {

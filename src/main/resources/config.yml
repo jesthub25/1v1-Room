@@ -23,6 +23,43 @@ arena:
     - 1v1arena
     - help
 
+  # Mac baslarken /fly ile ucanlarin ucusu kapatilsin mi? Mac bitince geri verilir.
+  ucusu-kapat: true
+  # Mac yokken arenadaki bloklari yalnizca arena.admin yetkisi olanlar kirip koyabilsin.
+  koruma: true
+  # Mac sirasinda arenanin kendi bloklari kirilabilsin mi? (Yedek aciksa mac sonunda geri gelir, kirilan blok item vermez.)
+  # false = oyuncular yalnizca kendi koyduklari bloklari kirabilir.
+  arena-bloklari-kirilabilir: true
+
+# Arena yedegi: her mac basinda arenanin hali alinir, mac bitince yalnizca degisen bloklar geri konur.
+# Sunucu mac sirasinda cokerse arena acilista duzeltilir.
+# Kalici yedek icin: /1v1 yedek al <arena> ve /1v1 yedek yukle <arena>
+yedek:
+  aktif: true
+  # Bundan buyuk arenalar yedeklenmez.
+  en-fazla-blok: 3000000
+  # Geri yuklerken sunucunun her tikinden en fazla kac milisaniye kullanilsin (1 tik = 50 ms).
+  tik-basina-ms: 3
+  # Mac bitince arenada yerde kalan itemler silinsin mi?
+  yerdeki-itemleri-temizle: false
+
+# ClanSwordPlugin (Klan-KilicEfekt) varsa: ayni klandan ya da dost klanlardan iki oyuncu girerse
+# kapilar kapanmaz, sure icinde biri cikmazsa ikisi de olur.
+klan:
+  aktif: true
+  # Saniye
+  cikis-suresi: 60
+
+# RoseAC varsa: mactaki oyuncu kontrole (SS) cekilirse mac biter. Kontroldeki oyuncuya dokunulmaz,
+# rakibi HubThat'te ayarli spawn'a gonderilir.
+roseac:
+  aktif: true
+
+# HubThat varsa: kontrol yuzunden biten macta ilk tercih HubThat spawn'idir.
+# /1v1 setspawn yapilmamissa normal mac sonunda da HubThat spawn'i kullanilir.
+hubthat:
+  aktif: true
+
 mesajlar:
   prefix: "&8[&c1v1Arena&8] &r"
   yetki-yok: "&cBu komutu kullanmak icin yetkin yok!"
@@ -48,6 +85,22 @@ mesajlar:
   arena-mesgul: "&cBu arenada su an mac var, giremezsin!"
   kacis-yok: "&cMac sirasinda arenadan cikamazsin!"
   kapi-korumali: "&cMac sirasinda kapi kirilamaz!"
+  arena-hazirlaniyor: "&eArena eski haline getiriliyor, birkac saniye sonra tekrar gel."
+  arena-korumali: "&cArenanin bloklarina dokunamazsin!"
+  arena-disi: "&cMac sirasinda arenanin disina dokunamazsin!"
+  blok-korumali: "&cBu blok mac sirasinda kirilamaz!"
+  arena-cakisiyor: "&cSectigin alan &e{arena} &carenasiyla cakisiyor!"
+  klan-ayni: "&cAyni klandansiniz, mac baslamaz! &e{saniye} saniye &cicinde biriniz cikmazsa ikiniz de olursunuz."
+  klan-dost: "&cDost klanlardansiniz, mac baslamaz! &e{saniye} saniye &cicinde biriniz cikmazsa ikiniz de olursunuz."
+  klan-sure-doldu: "&cSuresi icinde cikmadiginiz icin oldunuz!"
+  kontrol-mac-bitti: "&eRakibin hile kontrolune alindi, mac bitti. &aSpawn'a gonderiliyorsun."
+  yedek-aliniyor: "&e{arena} yedegi aliniyor..."
+  yedek-alindi: "&a{arena} yedegi alindi! &7Geri yuklemek icin: &e/1v1 yedek yukle {arena}"
+  yedek-yukleniyor: "&e{arena} eski haline getiriliyor..."
+  yedek-yuklendi: "&a{arena} yuklendi! &7Degisen blok: &e{blok}"
+  yedek-yok: "&c{arena} icin alinmis yedek yok! &7Once: &e/1v1 yedek al {arena}"
+  yedek-buyuk: "&c{arena} yedeklenemeyecek kadar buyuk! &7config.yml: yedek.en-fazla-blok"
+  yedek-hata: "&c{arena} yedegi islenemedi, konsola bak."
   komut-yasak: "&c&l1v1 sirasinda komut kullanamazsin!"
   kaybettin: "&c&lKAYBETTIN!"
   kazandin: "&a&lKAZANDIN! &e{saniye} saniye icinde itemleri topla!"
@@ -76,9 +129,13 @@ mesajlar:
   altbaslik-kaybettin: ""
   baslik-sure-doldu: "&c&lSURE DOLDU!"
   altbaslik-sure-doldu: "&eBerabere!"
+  baslik-klan-ayni: "&c&lAYNI KLAN!"
+  baslik-klan-dost: "&c&lDOST KLAN!"
+  altbaslik-klan: "&c&l{saniye} &esaniye icinde odadan cikin!"
+  cubuk-toplama: "&eKapilarin acilmasina: &c&l{sure}"
   altbaslik-son-saniyeler: "&eSon saniyeler!"
 
-# Spawn noktasi (/1v1 setspawn ile ayarlanir). Ayarlanmazsa ana dunyanin spawn'i kullanilir.
+# Spawn noktasi (/1v1 setspawn ile ayarlanir). Ayarlanmazsa HubThat spawn'i, o da yoksa ana dunyanin spawn'i kullanilir.
 spawn:
   world: ""
   x: 0
@@ -95,3 +152,5 @@ sesler:
   arena-bitis: ENTITY_WITHER_DEATH
   oyuncu-oldu: ENTITY_PLAYER_DEATH
   kazanma: ENTITY_PLAYER_LEVELUP
+  # Klan suresinin son 10 saniyesinde her saniye
+  klan-sayac: BLOCK_NOTE_BLOCK_PLING

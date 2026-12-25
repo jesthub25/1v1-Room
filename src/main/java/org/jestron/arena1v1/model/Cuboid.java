@@ -2,6 +2,7 @@ package org.jestron.arena1v1.model;
 
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.util.Vector;
 
 /**
@@ -38,15 +39,30 @@ public final class Cuboid {
 
     /** Konum bu alanin icinde mi (blok bazli, max koseler dahil). */
     public boolean contains(Location loc) {
-        if (!isSameWorld(loc)) {
-            return false;
-        }
-        int x = loc.getBlockX();
-        int y = loc.getBlockY();
-        int z = loc.getBlockZ();
+        return isSameWorld(loc) && containsCoords(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
+    }
+
+    public boolean contains(Block block) {
+        return containsCoords(block.getX(), block.getY(), block.getZ())
+                && block.getWorld().getName().equals(worldName);
+    }
+
+    private boolean containsCoords(int x, int y, int z) {
         return x >= minX && x <= maxX
                 && y >= minY && y <= maxY
                 && z >= minZ && z <= maxZ;
+    }
+
+    /** Dovuscunun isinlanabilecegi yer: yatayda tam sinir, dikeyde az bir pay (duvar ustu, bir blok alt). */
+    public boolean containsForTeleport(Location loc) {
+        return containsHorizontally(loc) && loc.getBlockY() >= minY - 1 && loc.getBlockY() <= maxY + 2;
+    }
+
+    public boolean intersects(Cuboid o) {
+        return worldName.equals(o.worldName)
+                && minX <= o.maxX && maxX >= o.minX
+                && minY <= o.maxY && maxY >= o.minY
+                && minZ <= o.maxZ && maxZ >= o.minZ;
     }
 
     /** Sadece yatay (X/Z) sinirlar kontrol edilir; ziplama vb. yukseklik farklarinda takilmayi onler. */
