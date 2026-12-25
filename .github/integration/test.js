@@ -31,7 +31,7 @@ async function main() {
   await rc('op ArenaA');
   await rc(`tp ArenaA 5 ${Y} -10`);
   await rc(`tp ArenaB 6 ${Y} -12`);
-  await rc(`fill -1 ${Y - 1} -1 11 ${Y + 5} 11 minecraft:glass hollow`);
+  if (!(await waitFor(async () => /filled/i.test(await rc(`fill -1 ${Y - 1} -1 11 ${Y + 5} 11 minecraft:glass hollow`)), 20000, 1000))) throw new Error('oda kurulamadi');
   await rc(`fill 5 ${Y} -1 5 ${Y + 1} -1 minecraft:air`);
   await rc('gamemode creative ArenaA');
   await sleep(1000);
@@ -236,7 +236,7 @@ async function main() {
     await sleep(500);
     const names = B.inventory.items().map((i) => `${i.name}x${i.count}`).sort().join(',');
     if (names !== 'chestx1,gold_ingotx7,shulker_boxx1') throw new Error(names);
-    const inv = await rc('data get entity ArenaB Inventory');
+    const inv = await rc('data get entity ArenaB Inventory[{id:"minecraft:shulker_box"}]');
     return /emerald/.test(inv);
   });
   await rc(`setblock 1 ${Y} 9 minecraft:air`);

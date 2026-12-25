@@ -37,8 +37,8 @@ async function hooks() {
   await rc('op ArenaC');
   await out('ArenaA');
   await out('ArenaB');
-  await rc('forceload add 0 0 10 10');
-  await rc(`fill -1 ${Y - 1} -1 11 ${Y + 5} 11 minecraft:glass hollow`);
+  await rc('forceload add -1 -1 11 11');
+  if (!(await waitFor(async () => /filled/i.test(await rc(`fill -1 ${Y - 1} -1 11 ${Y + 5} 11 minecraft:glass hollow`)), 20000, 1000))) throw new Error('oda kurulamadi');
   await rc(`fill 5 ${Y} -1 5 ${Y + 1} -1 minecraft:air`);
   await rc('gamemode creative ArenaC');
   C.creative.startFlying();
@@ -77,8 +77,10 @@ async function hooks() {
   });
   await check('Alt baslikta saniye saniye geri sayar', async () => {
     await sleep(3300);
-    const seen = A.subtitles.map((t) => (t.match(/(\d+)[^\d]*saniye icinde/) || t.replace(/§./g, '').match(/(\d+)/) || [])[1]).filter(Boolean).map(Number);
-    console.log('    alt basliklar: ' + JSON.stringify(A.subtitles.slice(0, 5)));
+    // Metin surume gore duz JSON ya da NBT olarak gelir; sure tek sayi olan parcadir
+    const seen = A.subtitles.map((t) => (t.match(/"(?:text|value)":"(?:§.)*(\d+) ?/) || t.replace(/§./g, '').match(/(\d+) saniye/) || [])[1])
+      .filter(Boolean).map(Number);
+    console.log('    alt basliklar: ' + JSON.stringify(seen));
     return seen.includes(8) && seen.includes(7) && seen.includes(6);
   });
   await check('Geri sayim sirasinda ucuncu oyuncu giremez', async () => {
@@ -152,6 +154,33 @@ async function hooks() {
     return waitFor(() => nearSpawn(A) && nearSpawn(B), 8000);
   });
   await check('Dogrulama: kontrol listesi bos', async () => !(await has(`@a[x=${ROOM.x},y=${Y},z=${ROOM.z},distance=..4,name=ArenaB]`)));
+
+  console.log('-- Buyuk arena: 120x50x120 = 720 bin blok');
+  await rc('forceload add 100 100 219 219');
+  await rc('gamemode creative ArenaC');
+  C.creative.startFlying();
+  await rc(`tp ArenaC 160 ${Y + 10} 160`);
+  await sleep(10000);
+  await check('Buyuk arena yedegi sunucuyu zorlamadan alinir ve yuklenir', async () => {
+    await pos(C, 100, Y, 100, '/1v1 pos1', '1. nokta');
+    await pos(C, 219, Y + 49, 219, '/1v1 pos2', '2. nokta');
+    C.chat('/1v1 olustur buyuk');
+    await waitMsg(C, 'basariyla olusturuldu');
+    await sleep(6000);
+    mark(C);
+    let t = Date.now();
+    await rc('1v1 yedek al buyuk');
+    await waitFor(async () => !/HAZIRLANIYOR/.test(await rc('1v1 liste')), 30000, 200);
+    console.log(`    yedek alma: ${Date.now() - t} ms, mspt: ${await rc('mspt')}`);
+    await rc(`fill 110 ${Y} 110 141 ${Y + 31} 141 minecraft:stone`);
+    await sleep(7000);
+    console.log(`    bosta mspt: ${await rc('mspt')}`);
+    t = Date.now();
+    await rc('1v1 yedek yukle buyuk');
+    await waitFor(async () => !/HAZIRLANIYOR/.test(await rc('1v1 liste')), 60000, 200);
+    console.log(`    32768 blok geri yukleme: ${Date.now() - t} ms, mspt: ${await rc('mspt')}`);
+    return (await blockIs(110, Y, 110, 'air')) && blockIs(141, Y + 31, 141, 'air');
+  });
   [A, B, C].forEach((b) => b.quit());
   await sleep(1500);
 }
