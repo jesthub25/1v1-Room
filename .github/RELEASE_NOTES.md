@@ -1,17 +1,34 @@
-## 1v1Arena 1.2.0
+## 1v1Arena 1.3.0
 
-**Taban surum: Minecraft 1.16** — tek jar 1.16 - 1.21.x arasi tum Spigot/Paper surumlerinde calisir (Java 8+).
+Tek jar, 1.16 - 1.21.x arasi tum Spigot/Paper surumleri (26.x'te de calisir), Java 8+.
 
-Gercek Paper sunucularinda botlarla 47 senaryoluk mac testinden gecti: 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1, 1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11 ve 26.1.2. WorldEdit 7.2.10 - 7.4.3 ile secim testi gecti. Paper 26.3'te acilis/konsol testi gecti.
+Kurulum: `1v1Arena-1.3.0.jar` dosyasini `plugins` klasorune at, eski jar'i sil. Mevcut `arenas.yml` ve `config.yml` aynen calisir. Klan, RoseAC ve HubThat kuruluysa kendiliginden baglanir.
 
-Kurulum: `1v1Arena-1.2.0.jar` dosyasini `plugins` klasorune at, eski jar'i sil. Mevcut `arenas.yml` ve `config.yml` aynen calisir.
+Eski arenalar icin bir kez `/1v1 yedek al <isim>` yazman onerilir (kalici yedek).
 
-### Degisiklikler
-- Taban surum **1.16**'ya indirildi: tek jar 1.16 - 1.21.x (ve 26.x) arasi tum Spigot/Paper surumlerinde calisir. Bytecode Java 8.
-- Sesler 1.16'daki enum ve 1.21.3+'daki registry sistemiyle ayri ayri calisir.
-- 1.18 oncesi surumlerde config'e yeni ayar eklenirken yorumlarin silinmesi engellendi (eksik ayarlar varsayilandan okunur).
-- Mac sirasinda kapi bloklari kirilamaz; patlama, piston ve yanma kapiyi bozamaz.
-- Mac sirasinda tekne/at/vagon gibi bineklere binilemez (binekle arenadan kacis engellendi).
+**Arena yedegi**
+- Her mac basinda arena yedeklenir, mac bitince yalnizca degisen bloklar geri konur. Sunucu mac sirasinda cokerse arena acilista duzelir.
+- `/1v1 yedek al <isim>` ve `/1v1 yedek yukle <isim>` ile kalici yedek.
+- Macta konulan sandik ve shulker icindekilerle sahibine doner. Kirilan arena blogu item vermez.
 
+**Klan (ClanSwordPlugin)**
+- Ayni klandan ya da dost klanlardan iki oyuncu girerse mac baslamaz, kapilar kapanmaz. Alt baslikta saniye saniye geri sayar; 60 saniyede biri cikmazsa ikisi de olur. Bu arada klan bagi biterse mac kendiliginden baslar.
 
-1.1.0'daki tum duzeltmeler bu surumde de gecerlidir (detay: README > Degisiklik gecmisi).
+**RoseAC ve HubThat**
+- Mactaki oyuncu hile kontrolune cekilince mac hemen biter: kontroldekine dokunulmaz, rakibi HubThat spawn'ina gider.
+- Kontrol iptal edilince oyuncu arenanin icine geri konmaz.
+- `/1v1 setspawn` yapilmamissa mac sonunda HubThat spawn'i kullanilir.
+
+**Duzeltilen hatalar**
+- Arenaya nether portali kurup kacilabiliyordu.
+- Arenanin altina ya da ustune isinlanip saklanilabiliyordu; bir sekilde disari cikan dovuscu artik bir saniye icinde geri konur.
+- Disaridaki oyuncu dovuscuye ok atabiliyor, dovuscu disaridakine vurabiliyordu.
+- Dovusculer arenanin disindaki bloklari kirip koyabiliyordu; su, lav ve patlama disari tasabiliyordu.
+- Gizli (vanish) yetkili arenadan gecince maca katiliyordu.
+- `/fly` acikken maca girilebiliyordu.
+- Mac yokken herkes arenanin bloklarini kirabiliyordu.
+- Cakisan arenalar olusturulabiliyordu.
+
+**Performans**
+- Hareket olaylari butun arenalari dolasmaz, arena chunk dizininden bulunur. Mac yokken blok, patlama ve sivi olaylari hemen cikar.
+- Yedekleme ayri thread'de calisir, blok koyma tik basina 3 ms ile sinirlidir (`yedek.tik-basina-ms`).

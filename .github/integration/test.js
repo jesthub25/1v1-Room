@@ -236,7 +236,8 @@ async function main() {
     await sleep(500);
     const names = B.inventory.items().map((i) => `${i.name}x${i.count}`).sort().join(',');
     if (names !== 'chestx1,gold_ingotx7,shulker_boxx1') throw new Error(names);
-    const inv = await rc('data get entity ArenaB Inventory[{id:"minecraft:shulker_box"}]');
+    const box = 'data get entity ArenaB Inventory[{id:"minecraft:shulker_box"}]';
+    const inv = (await rc(`${box}.components."minecraft:container"[0].item`)) + (await rc(`${box}.tag.BlockEntityTag.Items[0]`));
     return /emerald/.test(inv);
   });
   await rc(`setblock 1 ${Y} 9 minecraft:air`);
